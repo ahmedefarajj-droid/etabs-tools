@@ -20,6 +20,9 @@ namespace EtabsTools
             int ret = 0;
             try
             {
+                License.Result lic;
+                if (!License.EnsureAllowed(out lic)) return;   // not on the access list -> activation window was shown
+
                 using (var f = new CombosForm(new ComboBuilder(SapModel)))
                     f.ShowDialog();
             }

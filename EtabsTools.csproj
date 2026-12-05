@@ -14,10 +14,14 @@
     <PlatformTarget>x64</PlatformTarget>
     <Authors>Ahmed Elsayed</Authors>
     <Product>ETABS Tools</Product>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <NoWarn>$(NoWarn);SYSLIB0014</NoWarn>
     <EtabsDll Condition="'$(EtabsDll)' == ''">C:\Program Files\Computers and Structures\ETABS 23\ETABSv1.dll</EtabsDll>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
 
   <ItemGroup>
     <Reference Include="ETABSv1">
