@@ -8,10 +8,14 @@ Created by Ahmed Elsayed
    - لو .NET 8 SDK مش موجود بينزّله لوحده (مرة واحدة، من غير صلاحيات Admin)
    - بيبني الـ plugin على الـ ETABSv1.dll بتاع نسختك
    - بيحطه في: `%LOCALAPPDATA%\EtabsTools\ETABS <رقم النسخة>\EtabsTools.dll`
-3. **مرة واحدة بس في كل ETABS:** `Tools > Add/Show Plug-Ins > Add`
-   - Plugin Name: `EtabsTools`
-   - Path: المسار اللي ظهر في الرسالة (متنسخ في الـ clipboard)
-   - Menu Text: `Load Combinations`
+3. بيضيف الأداة لقايمة ETABS لوحده (`Tools > Load Combinations`) — بياخد نسخة احتياطية من ETABS.ini الأول.
+   - لو ETABS عمره ما اتفتح على الجهاز: افتحه مرة واقفله وشغّل Install.bat تاني.
+   - لو ماقدرش يضيفها لوحده، هيقولك ويحط المسار في الـ clipboard.
+
+## الاستخدام
+- اختار الـ load cases وα والحالات.
+- علّم على الـ combos اللي عايزها من الجدول، أو استخدم: Select all / Select none / Ultimate only / Working only.
+- Create in ETABS ← بيعمل المتعلّم عليه بس.
 
 ## التحديث
 زرار **Check for updates** جوه الأداة:

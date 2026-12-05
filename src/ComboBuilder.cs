@@ -15,7 +15,7 @@ namespace EtabsTools
     public interface IComboTarget
     {
         string[] GetLoadCases();
-        List<ComboResult> Create(List<ComboDef> combos, Dictionary<Role, List<string>> map, double alpha, bool replaceExisting);
+        List<ComboResult> Create(List<ComboDef> combos, Dictionary<Role, List<string>> map, double alpha, bool replaceExisting, bool envUlt, bool envWrk);
     }
 
     /// <summary>Creates the selected combinations in the open ETABS model through the API.</summary>
@@ -43,14 +43,15 @@ namespace EtabsTools
 
         /// <param name="map">Role -> ETABS load case names (D and L can hold several cases).</param>
         public List<ComboResult> Create(List<ComboDef> combos, Dictionary<Role, List<string>> map,
-                                        double alpha, bool replaceExisting)
+                                        double alpha, bool replaceExisting, bool envUlt = true, bool envWrk = true)
         {
             var results = new List<ComboResult>();
             var existing = GetCombos();
 
             // Envelopes reference the other combos, so they are removed first and rebuilt last.
-            foreach (var env in new[] { EnvUlt, EnvWrk })
-                if (existing.Contains(env) && replaceExisting) _model.RespCombo.Delete(env);
+            // Only envelopes that will be rebuilt are removed (a user-kept envelope may reference these combos).
+            if (envUlt && existing.Contains(EnvUlt) && replaceExisting) _model.RespCombo.Delete(EnvUlt);
+            if (envWrk && existing.Contains(EnvWrk) && replaceExisting) _model.RespCombo.Delete(EnvWrk);
 
             var createdUlt = new List<string>();
             var createdWrk = new List<string>();
@@ -80,8 +81,8 @@ namespace EtabsTools
                 catch (Exception ex) { r.Status = "Error: " + ex.Message; }
             }
 
-            if (createdUlt.Count > 0) results.Add(MakeEnvelope(EnvUlt, createdUlt, replaceExisting));
-            if (createdWrk.Count > 0) results.Add(MakeEnvelope(EnvWrk, createdWrk, replaceExisting));
+            if (envUlt && createdUlt.Count > 0) results.Add(MakeEnvelope(EnvUlt, createdUlt, replaceExisting));
+            if (envWrk && createdWrk.Count > 0) results.Add(MakeEnvelope(EnvWrk, createdWrk, replaceExisting));
             return results;
         }
 

@@ -74,6 +74,9 @@ namespace EtabsTools
         DataGridView _grid;
         Label _info, _counts, _updateLabel;
         Button _updateBtn;
+        readonly HashSet<string> _off = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // combos the user un-ticked
+        bool _showingResults;
+        string _inputError;
 
         public CombosForm(IComboTarget builder)
         {
@@ -188,10 +191,18 @@ namespace EtabsTools
             card.Controls.Add(new Label { Text = "3   Preview", Font = Theme.F(10.5f, FontStyle.Bold), ForeColor = Theme.Text, AutoSize = true, Location = new Point(14, 12) });
             _counts = new Label { AutoSize = true, ForeColor = Theme.Muted, Location = new Point(120, 15), Font = Theme.F(9f) };
             card.Controls.Add(_counts);
+            var none = LinkButton("Select none"); none.Click += (s, e) => SetAll(false);
+            var all = LinkButton("Select all"); all.Click += (s, e) => SetAll(true);
+            var ultOnly = LinkButton("Ultimate only"); ultOnly.Click += (s, e) => SetWhere(n => n.StartsWith("ULT") || n == ComboBuilder.EnvUlt);
+            var wrkOnly = LinkButton("Working only"); wrkOnly.Click += (s, e) => SetWhere(n => n.StartsWith("WRK") || n == ComboBuilder.EnvWrk);
+            var btns = new FlowLayoutPanel { Anchor = AnchorStyles.Top | AnchorStyles.Right, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, WrapContents = false, BackColor = Theme.Card };
+            btns.Controls.AddRange(new Control[] { none, all, wrkOnly, ultOnly });
+            card.Controls.Add(btns);
+            card.Resize += (s, e) => btns.Location = new Point(card.Width - btns.Width - 14, 8);
 
             _grid = new DataGridView
             {
-                Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+                Dock = DockStyle.Fill, ReadOnly = false, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
                 RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, BorderStyle = BorderStyle.None,
                 BackgroundColor = Theme.Card, GridColor = Theme.Border, CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
                 ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None, EnableHeadersVisualStyles = false,
@@ -206,11 +217,22 @@ namespace EtabsTools
             _grid.DefaultCellStyle.SelectionForeColor = Theme.Text;
             _grid.DefaultCellStyle.ForeColor = Theme.Text;
             _grid.DefaultCellStyle.Font = Theme.F(9.25f);
+            _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Use", HeaderText = "", FillWeight = 5 });
             _grid.Columns.Add("Name", "NAME"); _grid.Columns.Add("Type", "TYPE"); _grid.Columns.Add("Combo", "COMBINATION"); _grid.Columns.Add("Status", "STATUS");
-            _grid.Columns[0].FillWeight = 13; _grid.Columns[1].FillWeight = 9; _grid.Columns[2].FillWeight = 52; _grid.Columns[3].FillWeight = 26;
-            _grid.Columns[0].DefaultCellStyle.Font = Theme.F(9.25f, FontStyle.Bold);
-            _grid.Columns[1].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-            _grid.Columns[1].DefaultCellStyle.Font = Theme.F(8f, FontStyle.Bold);
+            _grid.Columns["Name"].FillWeight = 13; _grid.Columns["Type"].FillWeight = 8; _grid.Columns["Combo"].FillWeight = 50; _grid.Columns["Status"].FillWeight = 24;
+            foreach (var cn in new[] { "Name", "Type", "Combo", "Status" }) _grid.Columns[cn].ReadOnly = true;
+            _grid.Columns["Name"].DefaultCellStyle.Font = Theme.F(9.25f, FontStyle.Bold);
+            _grid.Columns["Type"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _grid.Columns["Type"].DefaultCellStyle.Font = Theme.F(8f, FontStyle.Bold);
+            // a tick changes immediately (not when the cell loses focus)
+            _grid.CurrentCellDirtyStateChanged += (s, e) => { if (_grid.IsCurrentCellDirty) _grid.CommitEdit(DataGridViewDataErrorContexts.Commit); };
+            _grid.CellValueChanged += (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex != 0 || _showingResults) return;
+                string n = (string)_grid.Rows[e.RowIndex].Cells["Name"].Value;
+                if ((bool)(_grid.Rows[e.RowIndex].Cells[0].Value ?? false)) _off.Remove(n); else _off.Add(n);
+                UpdateCounts();
+            };
             card.Controls.Add(_grid);
             return card;
         }
@@ -331,13 +353,48 @@ namespace EtabsTools
 
         void AddRow(string name, string type, string formula, string status, Color statusColor)
         {
-            int i = _grid.Rows.Add(name, type, formula, status);
-            var tc = _grid.Rows[i].Cells[1].Style;
+            int i = _grid.Rows.Add(!_off.Contains(name), name, type, formula, status);
+            var tc = _grid.Rows[i].Cells["Type"].Style;
             tc.BackColor = type == "ULT" ? Theme.UltTag : type == "WRK" ? Theme.WrkTag : Theme.EnvTag;
             tc.SelectionBackColor = tc.BackColor;
             tc.ForeColor = type == "ULT" ? Theme.Accent : type == "WRK" ? Theme.Ok : Color.FromArgb(120, 60, 170);
             tc.SelectionForeColor = tc.ForeColor;
-            _grid.Rows[i].Cells[3].Style.ForeColor = statusColor;
+            _grid.Rows[i].Cells["Status"].Style.ForeColor = statusColor;
+        }
+
+        static Button LinkButton(string t)
+        {
+            var b = new Button { Text = t, AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Theme.Accent, BackColor = Theme.Card, Font = Theme.F(8.75f), Cursor = Cursors.Hand, Margin = new Padding(2, 0, 2, 0) };
+            b.FlatAppearance.BorderSize = 0;
+            b.FlatAppearance.MouseOverBackColor = Theme.UltTag;
+            return b;
+        }
+
+        IEnumerable<string> GridNames() => _grid.Rows.Cast<DataGridViewRow>().Select(r => (string)r.Cells["Name"].Value);
+
+        void SetAll(bool on) => SetWhere(n => on);
+
+        /// <summary>Ticks the rows whose name passes the test and un-ticks the rest.</summary>
+        void SetWhere(Func<string, bool> keep)
+        {
+            if (_showingResults) RefreshPreview();
+            foreach (var n in GridNames().ToList()) { if (keep(n)) _off.Remove(n); else _off.Add(n); }
+            _showingResults = true;   // block CellValueChanged while we set values
+            foreach (DataGridViewRow r in _grid.Rows) r.Cells[0].Value = !_off.Contains((string)r.Cells["Name"].Value);
+            _showingResults = false;
+            UpdateCounts();
+        }
+
+        void UpdateCounts()
+        {
+            var names = GridNames().ToList();
+            var on = names.Where(n => !_off.Contains(n)).ToList();
+            int u = on.Count(n => n.StartsWith("ULT")), w = on.Count(n => n.StartsWith("WRK")), e = on.Count(n => n.StartsWith("ENV"));
+            _counts.Text = on.Count + " of " + names.Count + " selected   •   " + u + " ULT  •  " + w + " WRK  •  " + e + " ENV";
+            int sel = u + w;
+            if (_inputError != null) { _info.ForeColor = Theme.Bad; _info.Text = "⚠  " + _inputError; }
+            else if (sel == 0) { _info.ForeColor = Theme.Bad; _info.Text = "⚠  Nothing selected"; }
+            else { _info.ForeColor = Theme.Ok; _info.Text = "✓  Ready to create " + sel + " combinations" + (e > 0 ? " + " + e + " envelope" + (e > 1 ? "s" : "") : ""); }
         }
 
         void RefreshPreview()
@@ -348,6 +405,7 @@ namespace EtabsTools
             var combos = ComboFilter.Select(o);
             var errs = Validate(combos, Map(), aErr);
 
+            _showingResults = true;
             _grid.SuspendLayout();
             _grid.Rows.Clear();
             foreach (var c in combos)
@@ -357,31 +415,34 @@ namespace EtabsTools
             _grid.ResumeLayout();
             _grid.ClearSelection();
 
-            int u = combos.Count(c => c.IsUltimate), w = combos.Count - u;
-            _counts.Text = u + " ultimate   •   " + w + " working   •   " + ((u > 0 ? 1 : 0) + (w > 0 ? 1 : 0)) + " envelopes";
-
-            _info.ForeColor = errs.Count > 0 ? Theme.Bad : Theme.Ok;
-            _info.Text = errs.Count > 0 ? "⚠  " + errs[0] : "✓  Ready to create " + combos.Count + " combinations";
+            _showingResults = false;
+            _inputError = errs.Count > 0 ? errs[0] : null;
+            UpdateCounts();
         }
 
         void DoCreate()
         {
             string aErr;
             var o = Options(out aErr);
-            var combos = ComboFilter.Select(o);
+            if (_showingResults) { RefreshPreview(); }
+            var combos = ComboFilter.Select(o).Where(c => !_off.Contains(c.Name)).ToList();
+            bool envU = combos.Any(c => c.IsUltimate) && !_off.Contains(ComboBuilder.EnvUlt);
+            bool envW = combos.Any(c => !c.IsUltimate) && !_off.Contains(ComboBuilder.EnvWrk);
             var map = Map();
             var errs = Validate(combos, map, aErr);
             if (errs.Count > 0) { MessageBox.Show(string.Join("\n", errs), "Check inputs", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            if (combos.Count == 0) { MessageBox.Show("No combinations selected."); return; }
+            if (combos.Count == 0) { MessageBox.Show("No combinations are ticked.", "Load Combinations"); return; }
 
-            if (MessageBox.Show("Create " + combos.Count + " combinations + envelopes in the ETABS model?", "Confirm",
+            int envCount = (envU ? 1 : 0) + (envW ? 1 : 0);
+            if (MessageBox.Show("Create " + combos.Count + " combinations" + (envCount > 0 ? " + " + envCount + " envelope(s)" : "") + " in the ETABS model?", "Confirm",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             Cursor = Cursors.WaitCursor;
             List<ComboResult> res;
-            try { res = _builder.Create(combos, map, o.Alpha, _replace.Checked); }
+            try { res = _builder.Create(combos, map, o.Alpha, _replace.Checked, envU, envW); }
             finally { Cursor = Cursors.Default; }
 
+            _showingResults = true;
             _grid.Rows.Clear();
             foreach (var r in res)
             {
