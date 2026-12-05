@@ -1,8 +1,0 @@
-# ETABS Tools - access list (Created by Ahmed Elsayed)
-# One PC per line:   MACHINE-ID | name | expiry date (yyyy-MM-dd, optional)
-# The Machine ID is shown in the tool's Activation window.
-# To stop a PC: delete its line (or put a past date). Takes effect the next time the tool opens online.
-# Note: this file is public - use first names or initials only.
-#
-# Example:
-# A1B2-C3D4-E5F6-0718 | Ahmed | 2027-12-31
